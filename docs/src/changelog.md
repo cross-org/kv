@@ -3,6 +3,13 @@ title: "Changelog"
 nav_order: 6
 ---
 
+## Unreleased
+
+- Fix `set()` and `delete()` calls that start while another write is in progress
+  being dropped silently. Writes now run one at a time, in call order. A `set()`
+  or `delete()` during `endTransaction()` is written on its own instead of
+  joining the batch being written
+
 ## 0.18.1
 
 - Fix `vacuum()` dropping live entries when distinct keys share the same string
