@@ -1286,3 +1286,45 @@ test("KV: set() during endTransaction() is not lost", async () => {
 
   await kvStore.close();
 });
+
+test("KV: close() lets writes in progress finish (#24)", async () => {
+  const tempFilePrefix = await tempfile();
+  const kvStore = new KV({ autoSync: false });
+  await kvStore.open(tempFilePrefix);
+
+  // A deferred write and a write that nobody awaits, both in flight when close() is called
+  const deferred = kvStore.set(["close", "deferred"], 1);
+  kvStore.defer(deferred);
+  const notAwaited = kvStore.set(["close", "notAwaited"], 2);
+  await kvStore.close();
+  await deferred;
+  await notAwaited;
+
+  // New operations are rejected once close() has started
+  await assertRejects(
+    () => kvStore.set(["close", "late"], 3),
+    Error,
+    "Database not open",
+  );
+
+  // Both writes made it to the ledger
+  const reopened = new KV({ autoSync: false });
+  await reopened.open(tempFilePrefix);
+  assertEquals((await reopened.get(["close", "deferred"]))?.data, 1);
+  assertEquals((await reopened.get(["close", "notAwaited"]))?.data, 2);
+  await reopened.close();
+});
+
+test("KV: set() after close() has started is rejected", async () => {
+  const tempFilePrefix = await tempfile();
+  const kvStore = new KV({ autoSync: false });
+  await kvStore.open(tempFilePrefix);
+  const closing = kvStore.close();
+  assertEquals(kvStore.isOpen(), false);
+  await assertRejects(
+    () => kvStore.set(["late"], 1),
+    Error,
+    "Database not open",
+  );
+  await closing;
+});

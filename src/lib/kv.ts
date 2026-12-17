@@ -158,6 +158,8 @@ export class KV extends EventEmitter {
 
   // States
   private aborted: boolean = false;
+  /** Set when close() starts: new operations are rejected while writes already in progress finish */
+  private closing: boolean = false;
   private isInTransaction: boolean = false;
   /** Chains ledger writes so that only one runs at a time, in call order */
   private writeQueue: Promise<unknown> = Promise.resolve();
@@ -290,7 +292,7 @@ export class KV extends EventEmitter {
     ignoreTransactionErrors: boolean = false,
   ): Promise<KVSyncResult> {
     // Do not allow re-opening a closed database
-    if (this.aborted) {
+    if (this.aborted || this.closing) {
       throw new Error("Could not open, database already closed.");
     }
 
@@ -311,15 +313,7 @@ export class KV extends EventEmitter {
 
     // Try to load index from cache if available
     if (this.indexCache && this.enableIndexCache && !this.disableIndex) {
-      const cachedIndex = await this.indexCache.load(
-        this.ledger.header.created,
-      );
-      if (cachedIndex) {
-        // Use the cached index and update the ledger's current offset
-        this.index = cachedIndex.index;
-        // Update internal state to reflect cached offset
-        this.ledger.header.currentOffset = cachedIndex.ledgerOffset;
-      }
+      await this.loadIndexCache();
     }
 
     // Do the initial synchronization
@@ -330,6 +324,38 @@ export class KV extends EventEmitter {
       throw syncResult.errors[0];
     }
     return syncResult;
+  }
+
+  /**
+   * Loads the index from the index cache, if the cache belongs to the current ledger.
+   *
+   * The ledger header is otherwise only read by sync(), so it is read here to validate
+   * the cache against the ledger's creation time. If the cache can't be used, the ledger
+   * is synced from the start as before.
+   */
+  private async loadIndexCache(): Promise<void> {
+    if (!this.ledger || !this.indexCache) return;
+    const startOffset = this.ledger.header.currentOffset;
+    try {
+      await this.ledger.readHeader();
+    } catch (_e) {
+      // Let the initial sync report problems with the ledger
+      this.ledger.header.currentOffset = startOffset;
+      return;
+    }
+    const ledgerEndOffset = this.ledger.header.currentOffset;
+    // The header was read before the initial sync, sync from the start unless the cache is used
+    this.ledger.header.currentOffset = startOffset;
+    const cachedIndex = await this.indexCache.load(this.ledger.header.created);
+    if (
+      cachedIndex &&
+      cachedIndex.ledgerOffset >= startOffset &&
+      cachedIndex.ledgerOffset <= ledgerEndOffset
+    ) {
+      // Use the cached index, and sync only the transactions written after it
+      this.index = cachedIndex.index;
+      this.ledger.header.currentOffset = cachedIndex.ledgerOffset;
+    }
   }
 
   /**
@@ -366,7 +392,7 @@ export class KV extends EventEmitter {
    * - Errors during synchronization are emitted as `sync` events with the error in the payload.
    */
   private async watchdog() {
-    if (this.aborted) return;
+    if (this.aborted || this.closing) return;
 
     // Wrap all operations in try/catch
     try {
@@ -417,6 +443,17 @@ export class KV extends EventEmitter {
   ): Promise<KVSyncResult> {
     // Throw if database isn't open
     this.ensureOpen();
+    return await this.syncLedger(ignoreReadErrors);
+  }
+
+  /**
+   * Synchronizes the index with the ledger. Unlike sync(), this keeps working while
+   * close() lets writes that were already started finish.
+   */
+  private async syncLedger(
+    ignoreReadErrors: boolean = false,
+  ): Promise<KVSyncResult> {
+    this.ensureLedgerOpen();
 
     // Synchronization Logic (with lock if needed)
     let result: KVSyncResult["result"] = "ready";
@@ -518,7 +555,7 @@ export class KV extends EventEmitter {
    * @throws {Error} If the database is not open or if the transaction operation is unsupported.
    */
   private applyTransactionToIndex(transaction: KVTransaction, offset: number) {
-    this.ensureOpen();
+    this.ensureLedgerOpen();
     this.ensureIndex();
 
     // Check for matches in watch handlers
@@ -609,7 +646,26 @@ export class KV extends EventEmitter {
    * @returns True if open, false if closed.
    */
   public isOpen(): boolean {
+    return !this.closing && this.isLedgerOpen();
+  }
+
+  /**
+   * Checks if the ledger is open, also while close() waits for writes in progress.
+   */
+  private isLedgerOpen(): boolean {
     return !this.aborted && !!this.ledger && this.ledger.isOpen();
+  }
+
+  /**
+   * Ensures the ledger is open, throwing an error if it's not. Used by writes that
+   * were already accepted, so that close() can let them finish.
+   *
+   * @throws {Error} If the database is not open.
+   */
+  private ensureLedgerOpen(): void {
+    if (!this.isLedgerOpen()) {
+      throw new Error("Database not open");
+    }
   }
 
   /**
@@ -824,7 +880,7 @@ export class KV extends EventEmitter {
   private async writeTransactions(
     transactions: KVTransaction[],
   ): Promise<Error[]> {
-    this.ensureOpen();
+    this.ensureLedgerOpen();
     if (!this.ledger) throw new Error("No ledger open");
 
     const bufferedTransactions: {
@@ -850,7 +906,7 @@ export class KV extends EventEmitter {
     let unlocked = false;
     try {
       // Sync before writing the transactions
-      const syncResult = await this.sync();
+      const syncResult = await this.syncLedger();
       if (syncResult.errors.length > 0) {
         throw syncResult.errors[0];
       }
@@ -981,9 +1037,9 @@ export class KV extends EventEmitter {
   /**
    * Closes the database gracefully, awaiting pending promises and optionally applying a timeout.
    *
-   * 1. Awaits all deferred promises in the `promiseWatchlist`.
-   * 2. Waits for any ongoing watchdog task to complete.
-   * 3. Emits a 'closing' event to notify listeners.
+   * 1. Emits a 'closing' event to notify listeners, and rejects new operations.
+   * 2. Awaits all deferred promises in the `promiseWatchlist` and all writes already in progress.
+   * 3. Waits for any ongoing watchdog task to complete.
    * 4. Closes the associated ledger.
    *
    * @param timeoutMs (optional) - The maximum time in milliseconds to wait for promises to resolve before closing. Defaults to 5000ms.
@@ -992,8 +1048,9 @@ export class KV extends EventEmitter {
     // @ts-ignore emit exists
     this.emit("closing");
 
-    // Used to stop any pending watchdog runs
-    this.aborted = true;
+    // Reject new operations and stop pending watchdog runs, but let writes that
+    // are already in progress finish before the ledger is closed
+    this.closing = true;
 
     try {
       // Create a timeout promise
@@ -1007,7 +1064,7 @@ export class KV extends EventEmitter {
 
       // Race to see if promises settle before the timeout
       await Promise.race([
-        Promise.allSettled(this.promiseWatchlist),
+        Promise.allSettled([...this.promiseWatchlist, this.writeQueue]),
         timeoutPromise,
       ]);
 
@@ -1028,6 +1085,8 @@ export class KV extends EventEmitter {
         console.error("Error during database close:", error);
       }
     } finally {
+      this.aborted = true;
+
       // Save index cache before closing if enabled
       if (
         this.indexCache &&
