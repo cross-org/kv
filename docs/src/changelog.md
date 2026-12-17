@@ -3,7 +3,7 @@ title: "Changelog"
 nav_order: 6
 ---
 
-## 0.18.2
+## 0.18.3
 
 - Fix `set()` and `delete()` calls that start while another write is in progress
   being dropped silently. Writes now run one at a time, in call order. A `set()`

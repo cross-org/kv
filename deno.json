@@ -1,6 +1,6 @@
 {
   "name": "@cross/kv",
-  "version": "0.18.2",
+  "version": "0.18.3",
   "exports": {
     ".": "./mod.ts",
     "./cli": "./src/cli/mod.ts"
