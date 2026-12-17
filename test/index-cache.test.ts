@@ -390,3 +390,49 @@ test("Index Cache: not created when disableIndex=true", async () => {
   const cacheExists = await exists(tempFilePrefix + ".idx");
   assertEquals(cacheExists, false);
 });
+
+test("Index Cache: cache of an existing ledger is used without warnings", async () => {
+  const tempFilePrefix = await tempfile();
+
+  const first = new KV({ enableIndexCache: true, autoSync: false });
+  await first.open(tempFilePrefix);
+  await first.set(["a"], 1);
+  await first.close();
+
+  const warnings: unknown[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => warnings.push(args);
+  try {
+    const second = new KV({ enableIndexCache: true, autoSync: false });
+    await second.open(tempFilePrefix);
+    assertEquals((await second.get(["a"]))?.data, 1);
+    await second.close();
+  } finally {
+    console.warn = originalWarn;
+  }
+  assertEquals(warnings, []);
+});
+
+test("Index Cache: writes made after the cache was saved are synced", async () => {
+  const tempFilePrefix = await tempfile();
+
+  // Save a cache that covers ["a"] only
+  const first = new KV({ enableIndexCache: true, autoSync: false });
+  await first.open(tempFilePrefix);
+  await first.set(["a"], 1);
+  await first.close();
+
+  // Write more without updating the cache
+  const noCache = new KV({ enableIndexCache: false, autoSync: false });
+  await noCache.open(tempFilePrefix);
+  await noCache.set(["b"], 2);
+  await noCache.delete(["a"]);
+  await noCache.close();
+
+  const reopened = new KV({ enableIndexCache: true, autoSync: false });
+  await reopened.open(tempFilePrefix);
+  assertEquals(await reopened.get(["a"]), null);
+  assertEquals((await reopened.get(["b"]))?.data, 2);
+  assertEquals(reopened.listKeys(null).sort(), ["b"]);
+  await reopened.close();
+});

@@ -313,15 +313,7 @@ export class KV extends EventEmitter {
 
     // Try to load index from cache if available
     if (this.indexCache && this.enableIndexCache && !this.disableIndex) {
-      const cachedIndex = await this.indexCache.load(
-        this.ledger.header.created,
-      );
-      if (cachedIndex) {
-        // Use the cached index and update the ledger's current offset
-        this.index = cachedIndex.index;
-        // Update internal state to reflect cached offset
-        this.ledger.header.currentOffset = cachedIndex.ledgerOffset;
-      }
+      await this.loadIndexCache();
     }
 
     // Do the initial synchronization
@@ -332,6 +324,38 @@ export class KV extends EventEmitter {
       throw syncResult.errors[0];
     }
     return syncResult;
+  }
+
+  /**
+   * Loads the index from the index cache, if the cache belongs to the current ledger.
+   *
+   * The ledger header is otherwise only read by sync(), so it is read here to validate
+   * the cache against the ledger's creation time. If the cache can't be used, the ledger
+   * is synced from the start as before.
+   */
+  private async loadIndexCache(): Promise<void> {
+    if (!this.ledger || !this.indexCache) return;
+    const startOffset = this.ledger.header.currentOffset;
+    try {
+      await this.ledger.readHeader();
+    } catch (_e) {
+      // Let the initial sync report problems with the ledger
+      this.ledger.header.currentOffset = startOffset;
+      return;
+    }
+    const ledgerEndOffset = this.ledger.header.currentOffset;
+    // The header was read before the initial sync, sync from the start unless the cache is used
+    this.ledger.header.currentOffset = startOffset;
+    const cachedIndex = await this.indexCache.load(this.ledger.header.created);
+    if (
+      cachedIndex &&
+      cachedIndex.ledgerOffset >= startOffset &&
+      cachedIndex.ledgerOffset <= ledgerEndOffset
+    ) {
+      // Use the cached index, and sync only the transactions written after it
+      this.index = cachedIndex.index;
+      this.ledger.header.currentOffset = cachedIndex.ledgerOffset;
+    }
   }
 
   /**

@@ -12,6 +12,8 @@ nav_order: 6
 - Fix `close()` failing writes that are already in progress with "Database not
   open". `close()` now rejects new operations right away, waits for deferred
   promises and writes in progress, and then closes the ledger (#24)
+- Fix the index cache never being used for an existing database, and the "Cache
+  ledger timestamp mismatch" warning printed on every `open()`
 
 ## 0.18.1
 
