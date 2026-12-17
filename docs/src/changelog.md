@@ -3,12 +3,15 @@ title: "Changelog"
 nav_order: 6
 ---
 
-## Unreleased
+## 0.18.2
 
 - Fix `set()` and `delete()` calls that start while another write is in progress
   being dropped silently. Writes now run one at a time, in call order. A `set()`
   or `delete()` during `endTransaction()` is written on its own instead of
-  joining the batch being written
+  joining the batch being written (#25)
+- Fix `close()` failing writes that are already in progress with "Database not
+  open". `close()` now rejects new operations right away, waits for deferred
+  promises and writes in progress, and then closes the ledger (#24)
 
 ## 0.18.1
 
