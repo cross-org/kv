@@ -159,6 +159,8 @@ export class KV extends EventEmitter {
   // States
   private aborted: boolean = false;
   private isInTransaction: boolean = false;
+  /** Chains ledger writes so that only one runs at a time, in call order */
+  private writeQueue: Promise<unknown> = Promise.resolve();
   private watchdogTimer?: ReturnType<typeof setTimeout>; // Undefined if not scheduled or currently running
   private watchdogPromise?: Promise<void>;
   /** Used through .deferCompletion to make .close await the action */
@@ -751,9 +753,7 @@ export class KV extends EventEmitter {
     );
     // Enqueue transaction
     if (!this.isInTransaction) {
-      this.beginTransaction();
-      this.pendingTransactions.push(transaction);
-      const result = await this.endTransaction();
+      const result = await this.queueWrite([transaction]);
       if (result.length) {
         throw result[0];
       }
@@ -776,9 +776,7 @@ export class KV extends EventEmitter {
     pendingTransaction.create(validatedKey, KVOperation.DELETE, Date.now());
 
     if (!this.isInTransaction) {
-      this.beginTransaction();
-      this.pendingTransactions.push(pendingTransaction);
-      const result = await this.endTransaction();
+      const result = await this.queueWrite([pendingTransaction]);
       if (result.length) {
         throw result[0];
       }
@@ -799,6 +797,36 @@ export class KV extends EventEmitter {
     if (!this.isInTransaction) throw new Error("Not in a transaction");
     if (!this.ledger) throw new Error("No ledger open");
 
+    // Take the pending transactions and leave the transaction state right away, so that
+    // writes started while this one is in progress are written on their own instead of
+    // being added to (and lost with) a batch that has already been prepared.
+    const transactions = this.pendingTransactions;
+    this.pendingTransactions = [];
+    this.isInTransaction = false;
+
+    return await this.queueWrite(transactions);
+  }
+
+  /**
+   * Runs writeTransactions after any write already in progress has finished.
+   */
+  private queueWrite(transactions: KVTransaction[]): Promise<Error[]> {
+    const result = this.writeQueue.then(() =>
+      this.writeTransactions(transactions)
+    );
+    this.writeQueue = result.catch(() => {});
+    return result;
+  }
+
+  /**
+   * Writes a batch of transactions to the ledger and applies them to the index.
+   */
+  private async writeTransactions(
+    transactions: KVTransaction[],
+  ): Promise<Error[]> {
+    this.ensureOpen();
+    if (!this.ledger) throw new Error("No ledger open");
+
     const bufferedTransactions: {
       transaction: KVTransaction;
       transactionData: Uint8Array;
@@ -808,7 +836,7 @@ export class KV extends EventEmitter {
 
     // Prepare transaction data and offsets
     let currentOffset = 0;
-    for (const transaction of this.pendingTransactions) {
+    for (const transaction of transactions) {
       const transactionData = transaction.toUint8Array();
       bufferedTransactions.push({
         transaction,
@@ -872,8 +900,6 @@ export class KV extends EventEmitter {
     } finally {
       // Back-up unlock
       if (!unlocked) await this.ledger?.unlock(lockId);
-      this.pendingTransactions = []; // Clear pending transactions
-      this.isInTransaction = false;
     }
 
     return errors;

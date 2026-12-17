@@ -1238,3 +1238,51 @@ test("KV: count after delete", async () => {
 
   await kvStore.close();
 });
+
+test("KV: overlapping set() and delete() calls are all written", async () => {
+  const tempFilePrefix = await tempfile();
+  const kvStore = new KV({ autoSync: false });
+  await kvStore.open(tempFilePrefix);
+
+  // Start writes without awaiting them, spread over a few event loop turns,
+  // so that new writes start while earlier ones are still in progress
+  const writes: Promise<void>[] = [];
+  for (let i = 0; i < 200; i++) {
+    writes.push(kvStore.set(["overlap", i], i));
+    if (i % 2) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  for (let i = 0; i < 50; i++) {
+    writes.push(kvStore.delete(["overlap", i]));
+    if (i % 2) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  await Promise.all(writes);
+
+  assertEquals((await kvStore.listAll(["overlap"])).length, 150);
+
+  // A fresh instance reading the ledger sees the same
+  const kvStore2 = new KV({ autoSync: false });
+  await kvStore2.open(tempFilePrefix);
+  assertEquals((await kvStore2.listAll(["overlap"])).length, 150);
+
+  await kvStore.close();
+  await kvStore2.close();
+});
+
+test("KV: set() during endTransaction() is not lost", async () => {
+  const tempFilePrefix = await tempfile();
+  const kvStore = new KV({ autoSync: false });
+  await kvStore.open(tempFilePrefix);
+
+  kvStore.beginTransaction();
+  await kvStore.set(["tx", "a"], 1);
+  const ending = kvStore.endTransaction();
+  // Started while the transaction is being written
+  const outside = kvStore.set(["tx", "b"], 2);
+  assertEquals((await ending).length, 0);
+  await outside;
+
+  assertEquals((await kvStore.get(["tx", "a"]))?.data, 1);
+  assertEquals((await kvStore.get(["tx", "b"]))?.data, 2);
+
+  await kvStore.close();
+});
