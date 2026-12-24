@@ -5,8 +5,6 @@ nav_order: 7
 
 # Contributing
 
----
-
 Contributions are welcome! Feel free to open issues or submit pull requests.
 
 ## Development Setup

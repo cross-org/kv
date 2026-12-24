@@ -1,38 +1,39 @@
 # @cross/kv Documentation
 
-This directory contains the Lumocs-based documentation for @cross/kv, which is
-automatically built and deployed to GitHub Pages.
+This directory contains the documentation for @cross/kv,
+[kv.56k.guru](https://kv.56k.guru/), built with
+[ombryt](https://ombryt.56k.guru) and deployed to GitHub Pages.
 
 ## Structure
 
-- `_config.ts` - Lumocs configuration file
-- `deno.json` - Deno tasks and import map
+- `ombryt.toml` - Site configuration
 - `src/` - Documentation source files (Markdown)
 - `_site/` - Generated static site (not committed, created during build)
 
 ## Local Development
 
+[Install ombryt](https://ombryt.56k.guru), the version is set in
+`.github/workflows/pages.yaml`.
+
 ### Build the documentation
 
 ```bash
-cd docs
-deno task build
+ombryt -C docs build --strict
 ```
 
 ### Serve locally
 
 ```bash
-cd docs
-deno task serve
+ombryt -C docs serve
 ```
 
-Then open http://localhost:8000 in your browser.
+Then open the address it prints in your browser.
 
 ## Deployment
 
 The documentation is automatically built and deployed to GitHub Pages when
 changes are pushed to the `main` branch via the `.github/workflows/pages.yaml`
-workflow.
+workflow. Pull requests that change the docs are built, but not deployed.
 
 ## Adding New Pages
 
@@ -51,7 +52,7 @@ workflow.
 
 When updating the documentation:
 
-- Keep the KV_VERSION in `src/_data.json` synchronized with `deno.json` in the
-  root
+- Link to other pages by file name, such as `[Examples](examples.md)`. Broken
+  links fail the build
 - Update the changelog page when new versions are released
 - Ensure all code examples are tested and working
