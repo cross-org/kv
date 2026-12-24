@@ -1,5 +1,5 @@
 /**
- * Builds the npm package `cross-kv` from the same source as `@cross/kv` on JSR.
+ * Builds the npm package `@hexagon/cross-kv` from the same source as `@cross/kv` on JSR.
  *
  * Usage: deno task build-npm
  *
@@ -11,6 +11,7 @@
 import { build, emptyDir } from "@deno/dnt";
 import config from "../deno.json" with { type: "json" };
 
+const name = "@hexagon/cross-kv";
 const outDir = "./npm";
 
 await emptyDir(outDir);
@@ -29,7 +30,7 @@ await build({
   // The source uses types from the Deno namespace, checked by `deno check`
   typeCheck: false,
   package: {
-    name: "cross-kv",
+    name,
     version: config.version,
     description:
       "A fast, lightweight, powerful and cross-platform key-value database for Node.js, Deno and Bun.",
@@ -46,6 +47,8 @@ await build({
     },
     bugs: { url: "https://github.com/cross-org/kv/issues" },
     engines: { node: ">=18" },
+    // Scoped packages are private by default
+    publishConfig: { access: "public" },
   },
   async postBuild() {
     await Deno.copyFile("LICENSE", `${outDir}/LICENSE`);
@@ -53,7 +56,7 @@ await build({
     const readme = await Deno.readTextFile("README.md");
     await Deno.writeTextFile(
       `${outDir}/README.md`,
-      readme.replaceAll('from "@cross/kv"', 'from "cross-kv"'),
+      readme.replaceAll('from "@cross/kv"', `from "${name}"`),
     );
   },
 });

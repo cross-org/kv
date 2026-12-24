@@ -12,8 +12,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const { version } = JSON.parse(readFileSync("deno.json", "utf8"));
-const tarball = resolve(`cross-kv-${version}.tgz`);
+const { name, version } = JSON.parse(readFileSync("npm/package.json", "utf8"));
+const tarball = resolve(
+  `${name.replace("@", "").replace("/", "-")}-${version}.tgz`,
+);
 const cwd = mkdtempSync(join(tmpdir(), "cross-kv-"));
 const run = (command, input) =>
   execSync(command, { cwd, input, encoding: "utf8" });
@@ -24,7 +26,7 @@ try {
 
   writeFileSync(
     join(cwd, "library.js"),
-    `import { KV } from "cross-kv";
+    `import { KV } from "${name}";
 let db = new KV();
 await db.open("test.db");
 await db.set(["users", 1], { name: "Bob" });
@@ -41,7 +43,7 @@ await db.close();
   const output = run("npx --no-install ckv", "help\n");
   assert.ok(output.includes(`v${version}`), output);
 
-  console.log(`cross-kv ${version} works on Node ${process.version}`);
+  console.log(`${name} ${version} works on Node ${process.version}`);
 } finally {
   rmSync(cwd, { recursive: true, force: true });
 }

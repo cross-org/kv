@@ -12,11 +12,12 @@ Install `@cross/kv` using your preferred package manager:
 ### Using npm
 
 ```bash
-npm install cross-kv
+npm install @hexagon/cross-kv
 ```
 
-The npm package is named `cross-kv`, so import from `"cross-kv"` instead of
-`"@cross/kv"`. It is built from the same source.
+The npm package is named `@hexagon/cross-kv`, so import from
+`"@hexagon/cross-kv"` instead of `"@cross/kv"`. It is built from the same
+source.
 
 ### Using Deno
 
@@ -36,7 +37,7 @@ Install the `ckv` command line client:
 
 ```bash
 # Using npm
-npm install -g cross-kv
+npm install -g @hexagon/cross-kv
 
 # Using Deno
 deno install -frA --name ckv jsr:@cross/kv/cli
