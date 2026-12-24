@@ -23,3 +23,19 @@ jobs:
       jsr_dependencies: "@cross/test @cross/fs @cross/runtime @std/assert@0.224.0 @std/path@0.224.0"
       npm_dependencies: "cbor-x"
       test_target: "test/*.test.ts"
+  npm_package:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: deno task build-npm
+      - run: npm pack ./npm
+      - run: node tools/test-npm.mjs
