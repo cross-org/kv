@@ -5,8 +5,6 @@ nav_order: 3
 
 # API Documentation
 
----
-
 ## KV Class
 
 The main class for interacting with the key-value database.
@@ -338,5 +336,5 @@ Queries are similar to keys but with additional support for ranges:
 
 ## Next Steps
 
-- See [Examples](examples) for practical usage patterns
-- Learn about [Concurrency](concurrency) features
+- See [Examples](examples.md) for practical usage patterns
+- Learn about [Concurrency](concurrency.md) features

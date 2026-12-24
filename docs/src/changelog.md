@@ -3,6 +3,8 @@ title: "Changelog"
 nav_order: 6
 ---
 
+# Changelog
+
 ## 0.18.4
 
 - Fix writes made while `vacuum()` is running being lost, or failing with "Could

@@ -5,8 +5,6 @@ nav_order: 5
 
 # Concurrency
 
----
-
 `@cross/kv` has a built-in mechanism for synchronizing the in-memory index with
 the transaction ledger, allowing multiple processes to work with the same
 database simultaneously.
@@ -277,5 +275,5 @@ await db.endTransaction();
 
 ## Next Steps
 
-- Review the [API Documentation](api) for detailed method references
-- Explore [Examples](examples) for practical usage patterns
+- Review the [API Documentation](api.md) for detailed method references
+- Explore [Examples](examples.md) for practical usage patterns

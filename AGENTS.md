@@ -36,7 +36,7 @@ Keep in mind:
 
 Docs:
 
-- Lives in docs/ (Lumocs). Keep README concise; link to docs pages.
+- Lives in docs/ (ombryt). Keep README concise; link to docs pages.
 - Changelog lives at docs/src/changelog.md and should align with GitHub
   Releases.
 - If CI flips lint_docs=true, also run: deno doc --lint mod.ts

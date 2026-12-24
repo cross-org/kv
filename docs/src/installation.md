@@ -5,8 +5,6 @@ nav_order: 2
 
 # Installation
 
----
-
 ## Library Installation
 
 Install `@cross/kv` using your preferred package manager:
@@ -65,6 +63,6 @@ Success [7.74 ms]
 
 ## Next Steps
 
-- Read the [API Documentation](api) to learn about available methods
-- Explore [Examples](examples) for common use cases
-- Learn about [Concurrency](concurrency) features
+- Read the [API Documentation](api.md) to learn about available methods
+- Explore [Examples](examples.md) for common use cases
+- Learn about [Concurrency](concurrency.md) features
