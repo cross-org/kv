@@ -22,7 +22,7 @@ import {
   UNLOCKED_BYTES,
 } from "./constants.ts";
 import { KVHashAlgorithm, KVOperation, KVTransaction } from "./transaction.ts";
-import { rename, unlink } from "@cross/fs";
+import { isFile, rename, unlink } from "@cross/fs";
 import type { FileHandle } from "node:fs/promises";
 import type { KVKeyInstance, KVQuery } from "./key.ts";
 import { KVLedgerCache } from "./cache.ts";
@@ -487,9 +487,22 @@ export class KVLedger {
    */
   public async vacuum(ignoreReadErrors: boolean = false): Promise<boolean> {
     let ledgerIsReplaced = false;
-    let lockId: bigint | undefined;
+    let tempLockId: bigint | undefined;
+    const tempFilePath = this.dataPath + "-tmp";
+
+    // 1. Lock the ledger. Transactions written by others while it is copied would be lost.
+    const lockId = await this.lock();
     try {
-      // 1. Gather All Transaction Offsets
+      // Get transactions written before the lock was acquired
+      const previouslyCreated = this.header.created;
+      await this.readHeader();
+      if (previouslyCreated !== this.header.created) {
+        // Someone else has replaced the ledger, cached offsets are not valid anymore
+        this.cache.clear();
+        this.prefetch.clear();
+      }
+
+      // 2. Gather All Transaction Offsets
       const allOffsets: number[] = [];
       let currentOffset = LEDGER_BASE_OFFSET;
       while (currentOffset < this.header.currentOffset) {
@@ -503,16 +516,12 @@ export class KVLedger {
         if (result) {
           allOffsets.push(currentOffset + result.errorCorrectionOffset);
           currentOffset += result.length + result.errorCorrectionOffset;
-
-          // Update the header after each read, to make sure we catch any new transactions
-          await this.readHeader();
         } else if (!ignoreReadErrors) {
           throw new Error("Unexpected end of file");
+        } else {
+          break;
         }
       }
-
-      // 2. Now we need to lock the ledger, as a "state" is about to be calculated
-      await this.lock();
 
       // 3. Gather Valid Transactions (in Reverse Order)
       const validTransactions: KVLedgerResult[] = [];
@@ -541,16 +550,17 @@ export class KVLedger {
       }
 
       // 4. Compact the Data File
-      const tempFilePath = this.dataPath + "-tmp";
+      // - A file left by an interrupted vacuum can be removed, as this ledger is locked
+      if (await isFile(tempFilePath)) await unlink(tempFilePath);
       const tempLedger = new KVLedger(
         tempFilePath,
         this.cache.maxCacheSizeBytes,
       );
       await tempLedger.open(true);
 
-      // Lock the temporary ledger to prevent multiple vacuums against the same tempfile
+      // Lock the temporary ledger, so that it still is locked when it replaces the original
       // - Will be unlocked in the finally clause
-      lockId = await tempLedger.lock();
+      tempLockId = await tempLedger.lock();
 
       // 5. Append valid transactions to the new file.
       for (const validTransaction of validTransactions) {
@@ -564,7 +574,7 @@ export class KVLedger {
         if (transaction) {
           await tempLedger.add([{
             transactionData: transaction.transaction.toUint8Array(),
-          }], lockId);
+          }], tempLockId);
         } else if (!ignoreReadErrors) {
           throw new Error("Unexpected end of file");
         }
@@ -575,13 +585,12 @@ export class KVLedger {
       this.cache.clear();
       this.prefetch.clear();
 
-      // 7. Replace Original File
-      await unlink(this.dataPath);
+      // 7. Replace Original File, in one step so that there always is a ledger
       await rename(tempFilePath, this.dataPath);
       ledgerIsReplaced = true;
     } finally {
       // 9. Unlock
-      if (ledgerIsReplaced && lockId) await this.unlock(lockId);
+      await this.unlock(ledgerIsReplaced ? tempLockId! : lockId);
     }
 
     return ledgerIsReplaced;
@@ -620,11 +629,14 @@ export class KVLedger {
   public async lock(): Promise<bigint> {
     this.ensureOpen();
 
-    const fd = await rawOpen(this.dataPath, true);
     const retryInterval = LOCK_DEFAULT_INITIAL_RETRY_INTERVAL_MS; // Use provided retry interval
 
     for (let attempt = 0; attempt < LOCK_DEFAULT_MAX_RETRIES; attempt++) {
+      let fd;
       try {
+        // Open the file on every attempt, it is replaced if the lock is held by a vacuum
+        fd = await rawOpen(this.dataPath, true);
+
         // 1. Check if already locked
         const lockData = await readAtPosition(
           fd,
@@ -670,11 +682,11 @@ export class KVLedger {
         }
 
         // Lock acquired!
-        if (fd) await fd.close();
-
         return lockId;
       } catch (_e) {
         /* No op */
+      } finally {
+        if (fd) await fd.close();
       }
     }
 
