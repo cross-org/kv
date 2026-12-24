@@ -87,8 +87,8 @@ Success [7.74 ms]
 Library:
 
 ```bash
-# Using npm
-npx jsr add @cross/kv
+# Using npm (import from "@hexagon/cross-kv")
+npm install @hexagon/cross-kv
 
 # Using Deno
 deno add @cross/kv
@@ -100,6 +100,9 @@ bunx jsr add @cross/kv
 Command line client `ckv`:
 
 ```bash
+# Using npm
+npm install -g @hexagon/cross-kv
+
 # Using Deno
 deno install -frA --name ckv jsr:@cross/kv/cli
 ```

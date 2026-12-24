@@ -5,6 +5,7 @@
     ".": "./mod.ts",
     "./cli": "./src/cli/mod.ts"
   },
+  "exclude": ["npm"],
   "lint": {
     "rules": {
       "exclude": [
@@ -20,17 +21,20 @@
     "@cross/runtime": "jsr:@cross/runtime@^1.2.1",
     "@cross/test": "jsr:@cross/test@^0.0.14",
     "@cross/utils": "jsr:@cross/utils@~0.16.0",
+    "@deno/dnt": "jsr:@deno/dnt@^0.44.0",
     "@std/assert": "jsr:@std/assert@^1.0.15",
     "@std/path": "jsr:@std/path@^1.1.2",
     "cbor-x": "npm:cbor-x@^1.6.0"
   },
   "publish": {
-    "exclude": [".github", "test/*"]
+    "exclude": [".github", "test/*", "tools", "npm"]
   },
   "tasks": {
     "cli": "deno run -A src/cli/mod.ts",
     "check": "deno fmt --check && deno lint && deno check mod.ts && deno check src/cli/mod.ts && deno doc --lint mod.ts && deno test --allow-read --allow-write --allow-env --allow-net --allow-sys --allow-run --unstable-kv --coverage=cov_profile && echo \"Generating coverage\" && deno coverage cov_profile --exclude=test/  --lcov --output=cov_profile.lcov",
     "check-coverage": "deno task check && genhtml cov_profile.lcov --output-directory cov_profile/html && lcov --list cov_profile.lcov && deno run --allow-net --allow-read https://deno.land/std/http/file_server.ts cov_profile/html",
+    "build-npm": "deno run -A tools/build-npm.ts",
+    "publish-npm": "deno task build-npm && cd npm && npm publish",
     "bench": "deno bench -A --unstable-kv",
     "check-deps": "deno run -rA jsr:@check/deps"
   }

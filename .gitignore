@@ -27,6 +27,8 @@ node_modules/
 package-lock.json
 package.json
 scripts
+npm/
+*.tgz
 
 # Deno / JSR
 deno.lock
