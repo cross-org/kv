@@ -295,7 +295,22 @@ export class KV extends EventEmitter {
     if (this.aborted || this.closing) {
       throw new Error("Could not open, database already closed.");
     }
+    return await this.openLedger(
+      filePath,
+      createIfMissing,
+      ignoreTransactionErrors,
+    );
+  }
 
+  /**
+   * Implementation of `open()`, also used to reopen a replaced ledger. That may be needed by an operation that is in
+   * progress when `close()` is called.
+   */
+  private async openLedger(
+    filePath: string,
+    createIfMissing: boolean = true,
+    ignoreTransactionErrors: boolean = false,
+  ): Promise<KVSyncResult> {
     // If there is an existing ledger, close it and clear the index
     if (this.ledger) {
       this.index.clear();
@@ -319,7 +334,7 @@ export class KV extends EventEmitter {
     // Do the initial synchronization
     // - If index was loaded from cache, this will only sync new transactions
     // - If `this.autoSync` is enabled, additional synchronizations will be carried out every `this.syncIntervalMs`
-    const syncResult = await this.sync(ignoreTransactionErrors);
+    const syncResult = await this.syncLedger(ignoreTransactionErrors);
     if (syncResult.errors?.length > 0 && !ignoreTransactionErrors) {
       throw syncResult.errors[0];
     }
@@ -466,7 +481,7 @@ export class KV extends EventEmitter {
 
       if (newTransactions === null) { // Ledger invalidated
         result = "ledgerInvalidated";
-        await this.open(this.ledgerPath!, false); // Reopen ledger
+        await this.openLedger(this.ledgerPath!, false); // Reopen ledger
       } else {
         result = newTransactions?.length ? "success" : "ready"; // Success if new transactions exist
         if (newTransactions && !this.disableIndex) {
@@ -607,14 +622,18 @@ export class KV extends EventEmitter {
     this.ensureOpen();
     this.ensureIndex();
 
-    const ledgerIsReplaced = await this.ledger?.vacuum(ignoreReadErrors);
-    if (ledgerIsReplaced) {
-      // Delete the index cache since the ledger was replaced
-      if (this.indexCache && this.enableIndexCache) {
-        await this.indexCache.delete();
+    // Runs in turn with writes from this instance, as both can reopen the ledger
+    await this.enqueue(async () => {
+      this.ensureLedgerOpen();
+      const ledgerIsReplaced = await this.ledger?.vacuum(ignoreReadErrors);
+      if (ledgerIsReplaced) {
+        // Delete the index cache since the ledger was replaced
+        if (this.indexCache && this.enableIndexCache) {
+          await this.indexCache.delete();
+        }
+        await this.openLedger(this.ledgerPath!, false);
       }
-      await this.open(this.ledgerPath!, false);
-    }
+    });
   }
 
   /**
@@ -867,9 +886,14 @@ export class KV extends EventEmitter {
    * Runs writeTransactions after any write already in progress has finished.
    */
   private queueWrite(transactions: KVTransaction[]): Promise<Error[]> {
-    const result = this.writeQueue.then(() =>
-      this.writeTransactions(transactions)
-    );
+    return this.enqueue(() => this.writeTransactions(transactions));
+  }
+
+  /**
+   * Runs an operation that changes the ledger when the ones before it are done.
+   */
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.writeQueue.then(operation);
     this.writeQueue = result.catch(() => {});
     return result;
   }
