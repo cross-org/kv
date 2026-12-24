@@ -3,6 +3,16 @@ title: "Changelog"
 nav_order: 6
 ---
 
+## 0.18.4
+
+- Fix writes made while `vacuum()` is running being lost, or failing with "Could
+  not acquire database lock" (#28)
+- Fix `close()` not waiting for a vacuum in progress (#28)
+- Release the ledger lock when `vacuum()` fails, and clean up after an
+  interrupted vacuum, which could block later vacuums for up to 6 hours (#28)
+
+The ledger format is unchanged.
+
 ## 0.18.3
 
 - Fix `set()` and `delete()` calls that start while another write is in progress
