@@ -6,6 +6,8 @@ Deno, and Bun.
 [![JSR](https://jsr.io/badges/@cross/kv)](https://jsr.io/@cross/kv)
 [![JSR Score](https://jsr.io/badges/@cross/kv/score)](https://jsr.io/@cross/kv)
 
+Read the full documentation at [kv.56k.guru](https://kv.56k.guru/).
+
 Library usage:
 
 ```typescript
@@ -301,8 +303,7 @@ kvStore.on("sync", (eventData) => {
 
 ## Changelog
 
-See the full changelog in the docs site source:
-[docs/src/changelog.md](./docs/src/changelog.md).
+See the [full changelog](https://kv.56k.guru/changelog/).
 
 ## Contributing
 

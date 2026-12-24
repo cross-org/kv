@@ -1,0 +1,11 @@
+# https://kv.56k.guru, built with ombryt (https://ombryt.56k.guru) by .github/workflows/pages.yaml
+
+[site]
+url = "https://kv.56k.guru"
+title = "@cross/kv - The Manual"
+description = "Fast, lightweight, powerful and cross-platform key-value database for Node.js, Deno, and Bun"
+language = "en"
+
+[build]
+theme = "docs"
+strict_links = true

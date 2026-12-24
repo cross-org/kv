@@ -5,8 +5,6 @@ nav_order: 4
 
 # Examples
 
----
-
 ## Basic Usage
 
 ### Creating and Opening a Database
@@ -332,5 +330,5 @@ await db.set(["config", "settings"], {
 
 ## Next Steps
 
-- Learn about [Concurrency](concurrency) features
-- Review the complete [API Documentation](api)
+- Learn about [Concurrency](concurrency.md) features
+- Review the complete [API Documentation](api.md)

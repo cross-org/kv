@@ -1,11 +1,12 @@
 ---
 title: "Overview"
+seo_title: "@cross/kv - Key-value database for Node.js, Deno and Bun"
+metas:
+  title: "=seo_title"
 nav_order: 1
 ---
 
 # @cross/kv
-
----
 
 A fast, lightweight, powerful and cross-platform key-value database for Node.js,
 Deno, and Bun.
@@ -62,7 +63,7 @@ db.close();
 
 ## What's Next?
 
-- Learn about [Installation](installation)
-- Explore the [API Documentation](api)
-- Check out [Examples](examples)
-- Review [Concurrency](concurrency) features
+- Learn about [Installation](installation.md)
+- Explore the [API Documentation](api.md)
+- Check out [Examples](examples.md)
+- Review [Concurrency](concurrency.md) features
